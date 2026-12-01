@@ -2369,6 +2369,7 @@ driver_exe_build_args = driver_build_args + svm_experimental_options([
     '-H:-ParseRuntimeOptions',
     f'-R:{max_heap_size_flag}',
 ]) + [
+    '--initialize-at-run-time=com.oracle.truffle',
     '--initialize-at-run-time=com.oracle.svm.shared.util.LogUtils',
 ]
 
