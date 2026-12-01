@@ -122,6 +122,34 @@ public class ELFRelocationSectionTest {
         Assert.assertEquals(List.of(relocation(0, "a", R_X86_64_64, 1), relocation(8, "b", R_X86_64_32, 2)), written);
     }
 
+    @Test
+    public void addendAboveTheIntRangeIsWritten() {
+        data.markRelocationSite(8, RelocationKind.DIRECT_8, "a", Integer.MAX_VALUE + 1L);
+
+        List<Relocation> written = write(".rela.data");
+        Assert.assertEquals(List.of(relocation(8, "a", R_X86_64_64, Integer.MAX_VALUE + 1L)), written);
+    }
+
+    @Test
+    public void addendBelowTheIntRangeIsWritten() {
+        data.markRelocationSite(0, RelocationKind.DIRECT_8, "b", Integer.MIN_VALUE - 1L);
+
+        List<Relocation> written = write(".rela.data");
+        Assert.assertEquals(List.of(relocation(0, "b", R_X86_64_64, Integer.MIN_VALUE - 1L)), written);
+    }
+
+    @Test
+    public void smallAddendsAreKeptWhenALargeAddendFollows() {
+        data.markRelocationSite(0, RelocationKind.DIRECT_8, "a", 1);
+        data.markRelocationSite(8, RelocationKind.PC_RELATIVE_4, "b", -4);
+        data.markRelocationSite(16, RelocationKind.DIRECT_8, "a", Long.MIN_VALUE);
+        data.markRelocationSite(24, RelocationKind.DIRECT_8, "b", Integer.MIN_VALUE);
+
+        List<Relocation> written = write(".rela.data");
+        Assert.assertEquals(List.of(relocation(0, "a", R_X86_64_64, 1), relocation(8, "b", R_X86_64_PC32, -4), relocation(16, "a", R_X86_64_64, Long.MIN_VALUE),
+                        relocation(24, "b", R_X86_64_64, Integer.MIN_VALUE)), written);
+    }
+
     private List<Relocation> write(String relocationSectionName) {
         List<Element> elements = new ArrayList<>();
         ByteBuffer file = ByteBuffer.allocate(objectFile.bake(elements)).order(objectFile.getByteOrder());

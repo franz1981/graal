@@ -117,7 +117,13 @@ public class ELFRelocationSection extends ELFSection {
         private static final int CHUNK_MASK = CHUNK_SIZE - 1;
 
         private long[][] keys = new long[0][];
-        private long[][] addends = new long[0][];
+        /*
+         * The addends of a chunk are kept as ints until one of them does not fit, then as longs:
+         * for an allocated chunk, exactly one of intAddends[chunk] and longAddends[chunk] is
+         * non-null.
+         */
+        private int[][] intAddends = new int[0][];
+        private long[][] longAddends = new long[0][];
         private ELFSymtab.Entry[][] symbols = new ELFSymtab.Entry[0][];
         private int size;
 
@@ -134,19 +140,40 @@ public class ELFRelocationSection extends ELFSection {
             if (chunk == keys.length) {
                 int newLength = Math.max(4, keys.length * 2);
                 keys = Arrays.copyOf(keys, newLength);
-                addends = Arrays.copyOf(addends, newLength);
+                intAddends = Arrays.copyOf(intAddends, newLength);
+                longAddends = Arrays.copyOf(longAddends, newLength);
                 symbols = Arrays.copyOf(symbols, newLength);
             }
             if (keys[chunk] == null) {
                 keys[chunk] = new long[CHUNK_SIZE];
-                addends[chunk] = new long[CHUNK_SIZE];
+                intAddends[chunk] = new int[CHUNK_SIZE];
                 symbols[chunk] = new ELFSymtab.Entry[CHUNK_SIZE];
             }
             int slot = index & CHUNK_MASK;
             keys[chunk][slot] = key;
-            addends[chunk][slot] = addend;
+            long[] chunkLongAddends = longAddends[chunk];
+            if (chunkLongAddends == null && (int) addend != addend) {
+                chunkLongAddends = widenAddends(chunk, slot);
+            }
+            if (chunkLongAddends != null) {
+                chunkLongAddends[slot] = addend;
+            } else {
+                intAddends[chunk][slot] = (int) addend;
+            }
             symbols[chunk][slot] = symbol;
             size = index + 1;
+        }
+
+        /** Moves the first {@code count} addends of a chunk from its int array to a new long array. */
+        private long[] widenAddends(int chunk, int count) {
+            int[] narrow = intAddends[chunk];
+            long[] wide = new long[CHUNK_SIZE];
+            for (int i = 0; i < count; i++) {
+                wide[i] = narrow[i];
+            }
+            longAddends[chunk] = wide;
+            intAddends[chunk] = null;
+            return wide;
         }
 
         long key(int index) {
@@ -154,7 +181,9 @@ public class ELFRelocationSection extends ELFSection {
         }
 
         long addend(int index) {
-            return addends[index >>> CHUNK_SHIFT][index & CHUNK_MASK];
+            int chunk = index >>> CHUNK_SHIFT;
+            long[] chunkLongAddends = longAddends[chunk];
+            return chunkLongAddends != null ? chunkLongAddends[index & CHUNK_MASK] : intAddends[chunk][index & CHUNK_MASK];
         }
 
         ELFSymtab.Entry symbol(int index) {
